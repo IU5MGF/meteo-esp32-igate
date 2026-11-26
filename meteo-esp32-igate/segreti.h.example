@@ -1,0 +1,102 @@
+// =====================================================================
+//   STAZIONE METEO APRS - I TUOI DATI
+//
+//   1) Copia questo file e chiamalo  segreti.h  (stessa cartella).
+//   2) Scrivi i tuoi dati SOLO nelle righe con  <== SCRIVI
+//      (dentro le virgolette, oppure al posto del numero).
+//   3) Compila e carica lo sketch.
+//
+//   segreti.h contiene password e posizione: NON va condiviso.
+// =====================================================================
+
+
+// ---------------------------------------------------------------------
+//   1. NOMINATIVO
+// ---------------------------------------------------------------------
+
+#define CHIAMATA          "NOCALL"        // <== SCRIVI il tuo nominativo (senza il trattino)
+
+#define SSID_PREDEFINITO  13              // <== SCRIVI il numero dopo il trattino (0-15)
+
+
+// ---------------------------------------------------------------------
+//   2. POSIZIONE DELLA STAZIONE
+//      Gradi con il PUNTO (non la virgola). Sud e Ovest con il meno.
+//      Si leggono da Google Maps: tasto destro sul punto.
+// ---------------------------------------------------------------------
+
+#define LATITUDINE        0.000000        // <== SCRIVI la latitudine
+
+#define LONGITUDINE       0.000000        // <== SCRIVI la longitudine
+
+#define QUOTA_M           0               // <== SCRIVI la quota in metri sul mare
+
+
+// ---------------------------------------------------------------------
+//   3. WI-FI (rete a 2,4 GHz: la 5 GHz l'ESP32 non la vede)
+// ---------------------------------------------------------------------
+
+#define WIFI_SSID         "nome-della-tua-rete"      // <== SCRIVI il nome della rete
+
+#define WIFI_PASSWORD     "password-del-wifi"        // <== SCRIVI la password
+
+
+// ---------------------------------------------------------------------
+//   4. IL TUO iGATE
+//      Deve avere il firmware CA2RXU e stare nella stessa rete.
+//      Sulla sua pagina web: Services > TNC, accendere
+//      "Enable TNC server (Port 8001)" e "Enable APRS Bridge".
+// ---------------------------------------------------------------------
+
+#define IGATE_IP          "192.168.1.10"             // <== SCRIVI l'indirizzo IP dell'iGate
+
+#define IGATE_NOMINATIVO  "NOCALL-10"                // <== SCRIVI il nominativo dell'iGate
+
+
+// ---------------------------------------------------------------------
+//   5. PASSWORD A TUA SCELTA (non usare quelle d'esempio)
+// ---------------------------------------------------------------------
+
+#define OTA_PASSWORD      "scegli-una-password-ota"  // <== SCRIVI una password (aggiornamento dall'IDE)
+
+#define WEB_UTENTE        "admin"                    // <== SCRIVI un nome utente (pagine web)
+
+#define WEB_PASSWORD      "scegli-una-password-web"  // <== SCRIVI una password (pagine web)
+
+
+
+
+// =====================================================================
+//   FACOLTATIVO - le righe qui sotto NON servono.
+//   Per usarne una, togli le due barre // all'inizio e cambia il valore.
+// =====================================================================
+
+
+// ---------------- Telegram: un messaggio ogni 15 minuti ----------------
+// Il token si crea con @BotFather su Telegram, il chat id con @userinfobot.
+// Il token e' una password: tienilo tra virgolette, tutto sulla stessa riga.
+
+// #define TG_TOKEN       "123456789:token-del-tuo-bot"
+// #define TG_CHAT_ID     "123456789"
+
+
+// ---------------- Altre impostazioni (di solito vanno bene cosi') ------
+
+// Percorso dei pacchetti: "WIDE1-1", "WIDE2-1", "WIDE1-1,WIDE2-1" oppure "" (nessuno)
+// #define PERCORSO_PREDEFINITO  "WIDE1-1"
+
+// Nome dell'ESP32 in rete e nell'IDE (niente spazi). Con piu' stazioni: uno diverso per ognuna
+// #define NOME_RETE             "meteo-esp32-igate"
+
+// Testo dopo i dati meteo nel pacchetto APRS (inizia con uno spazio)
+// #define COMMENTO              " Meteo ESP32 BME680"
+
+// Porta del server TNC dell'iGate
+// #define IGATE_PORTA           8001
+
+// Indirizzo I2C del BME680: 0x77, oppure 0x76 se il modulo ha SDO a massa
+// #define BME680_ADDR           0x77
+
+// Pin I2C del sensore (ESP32 DevKit: SDA 21, SCL 22)
+// #define SDA_PIN               21
+// #define SCL_PIN               22
