@@ -28,6 +28,7 @@
 #include <Update.h>
 #include <Preferences.h>
 #include <esp_system.h>
+#include <esp_timer.h>
 #include <Wire.h>
 #include <time.h>
 #include <Adafruit_Sensor.h>
@@ -80,13 +81,19 @@ static_assert(SSID_PREDEFINITO >= 0 && SSID_PREDEFINITO <= 15, "segreti.h: SSID_
 #ifndef BME680_ADDR
 #define BME680_ADDR    0x77                  // 0x76 se il modulo ha SDO a massa
 #endif
-#define VERSIONE       "1.6"
+#define VERSIONE       "1.8"
 
 const unsigned long LETTURA_MS          = 10000UL;    // lettura sensore
 const unsigned long INVIO_MS            = 600000UL;   // un pacchetto ogni 10 minuti
 const unsigned long PRIMO_INVIO_MS      = 60000UL;    // primo invio dopo 1 minuto
 const unsigned long BLOCCO_MAX_MS       = 600000UL;   // misure identiche per 10 min = sensore bloccato
 const unsigned long WIFI_ASSENTE_MAX    = 900000UL;   // 15 min senza WiFi = riavvio
+// Autoriparazione (v1.7): la scheda spesso sta in un posto scomodo (palo, tetto), deve ripartire da sola
+const unsigned long SENZA_INVII_MAX     = 1800000UL;  // 30 min senza nessun invio riuscito all'iGate = riavvio (al massimo 3 volte di fila)
+const unsigned long BLOCCO_PROGRAMMA_MS = 120000UL;   // il programma principale non gira da 2 min = riavvio (controllo software)
+const int           RICONN_MAX          = 8;          // 8 riconnessioni WiFi in 10 minuti = collegamento instabile = riavvio
+const unsigned long RICONN_FINESTRA_MS  = 600000UL;
+const unsigned long GUARDIA_AVVIO_MS    = 1200000UL;  // i controlli "instabile" scattano solo dopo 20 min dall'avvio (niente giri di riavvii)
 const int           LETTURE_FALLITE_MAX = 10;
 const unsigned long PRESSIONE_CAMP_MS   = 600000UL;   // una pressione ogni 10 minuti per la tendenza
 const unsigned long TELEGRAM_MS         = 900000UL;   // un messaggio Telegram ogni 15 minuti
@@ -142,6 +149,33 @@ String nominativo() {
   return ssidNum ? String(CHIAMATA) + "-" + String(ssidNum) : String(CHIAMATA);
 }
 
+// ---------------- punto di rugiada (v1.8) ----------------
+// Formula di Magnus (la stessa di aprs.fi): NAN se i dati non sono validi.
+float puntoRugiada(float tC, float umid) {
+  if (isnan(tC) || isnan(umid) || umid <= 0 || umid > 100) return NAN;
+  const float b = 17.62f, c = 243.12f;
+  float g = logf(umid / 100.0f) + (b * tC) / (c + tC);
+  return c * g / (b - g);
+}
+
+// ---------------- autoriparazione ----------------
+RTC_NOINIT_ATTR uint32_t motivoRtc;          // sopravvive ai riavvii da programma
+const uint32_t MOTIVO_MAGIC = 0xA5C30000UL;  // segno "riavvio per blocco del programma"
+bool avvioPerBlocco = false;
+volatile unsigned long ultimoGiroLoop = 0;   // aggiornato a ogni giro del programma principale
+unsigned long ultimoInvioRiuscito = 0;       // millis() dell'ultimo invio riuscito all'iGate
+unsigned long riconnTempi[RICONN_MAX];
+unsigned long riconnIdx = 0;
+
+// Controllo software indipendente dal programma principale (gira nel task dei timer di sistema):
+// se il programma principale non gira piu' da BLOCCO_PROGRAMMA_MS, riavvia la scheda.
+static void controlloBlocco(void*) {
+  if (millis() - ultimoGiroLoop > BLOCCO_PROGRAMMA_MS) {
+    motivoRtc = MOTIVO_MAGIC | 1;
+    esp_restart();
+  }
+}
+
 // ---------------- utilita' ----------------
 void riavvia(const char* motivo) {
   Serial.printf("Riavvio automatico: %s\n", motivo);
@@ -170,7 +204,7 @@ String durata(unsigned long s) {
 String motivoAvvio() {
   switch (esp_reset_reason()) {
     case ESP_RST_POWERON:  return "accensione";
-    case ESP_RST_SW:       return "riavvio da programma";
+    case ESP_RST_SW:       return avvioPerBlocco ? "blocco del programma (riavvio dal controllo software)" : "riavvio da programma";
     case ESP_RST_PANIC:    return "errore del programma";
     case ESP_RST_INT_WDT:
     case ESP_RST_TASK_WDT:
@@ -220,6 +254,8 @@ bool inviaKiss() {
   invii++;
   esitoInvio = "inviato all'iGate";
   esitoOk = true;
+  ultimoInvioRiuscito = millis();
+  if (prefs.getUChar("rbInvii", 0)) prefs.putUChar("rbInvii", 0);   // un invio e' riuscito: si riparte da zero
   Serial.println("Inviato: " + ultimoPacchetto);
   return true;
 }
@@ -273,6 +309,12 @@ bool inviaTelegram() {
   String msg = "🌳 Meteo " + nominativo() + "\n";
   msg += String(emojiTemp(temp)) + " Temp: " + String(temp, 1) + " °C\n";
   msg += String(emojiUmid(hum)) + " Umidità: " + String(hum, 1) + " %\n";
+  float rug = puntoRugiada(temp, hum);
+  if (!isnan(rug)) {
+    msg += "💧 Rugiada: " + String(rug, 1) + " °C";
+    if (temp - rug <= 2.0f) msg += temp <= 3.0f ? "  ⚠️ vicina alla temperatura: possibile brina o nebbia" : "  ⚠️ vicina alla temperatura: possibile nebbia";
+    msg += "\n";
+  }
   msg += String(haTrend ? emojiTrend(d) : "🔵") + " Pressione: " + String(pres, 1) + " hPa (mare " + String(qnh, 1) + ")";
   if (haTrend) msg += ", " + String(d > 0 ? "+" : "") + String(d, 1) + " hPa in 3 ore";
   msg += "\n";
@@ -395,9 +437,16 @@ void paginaMeteo() {
   c += F("<div class='dati'>");
   c += "<div class='dato'><span>Temperatura</span><b>" + valore(temp, 1, "&deg;C") + "</b></div>";
   c += "<div class='dato'><span>Umidit&agrave;</span><b>" + valore(hum, 0, "%") + "</b></div>";
+  float rug = puntoRugiada(temp, hum);
+  c += "<div class='dato'><span>Punto di rugiada</span><b>" + valore(rug, 1, "&deg;C") + "</b></div>";
   c += "<div class='dato'><span>Pressione (livello del mare)</span><b>" + valore(qnh, 1, "hPa") + "</b></div>";
   c += F("</div><div class='ri'><h2>Dettagli</h2><table>");
   c += riga("Pressione misurata", valore(pres, 1, "hPa") + " a " + String(quotaM, 0) + " m di quota");
+  if (!isnan(rug)) {
+    float dist = temp - rug;
+    c += riga("Distanza dalla rugiada", String(dist, 1) + " &deg;C" +
+              (dist <= 2.0f ? String(" &nbsp; <span class='no'>vicina: possibile nebbia") + (temp <= 3.0f ? " o brina" : "") + "</span>" : String("")));
+  }
   c += riga("Sensore", isnan(temp) ? "<span class='no'>nessuna misura valida</span>"
                                     : "<span class='ok'>funziona</span>, ultima misura " +
                                       String((millis() - ultimaLetturaOk) / 1000) + " secondi fa");
@@ -474,6 +523,7 @@ void paginaSistema() {
   c += riga("Motivo dell'ultimo avvio", motivoAvvio());
   c += riga("Riavvii automatici", String(prefs.getUInt("n", 0)) +
             (prefs.getUInt("n", 0) ? " (ultimo motivo: " + prefs.getString("motivo", "-") + ")" : String("")));
+  c += riga("Ultimo invio riuscito all'iGate", durata((millis() - ultimoInvioRiuscito) / 1000) + " fa");
   c += riga("Memoria libera", String(ESP.getFreeHeap() / 1024) + " kB");
   c += F("</table></div><div class='ri'><h2>Aggiornamento senza cavo</h2>"
          "<p>Dall'IDE Arduino: scegliere la porta di rete <b>" NOME_RETE "</b> e caricare come al solito "
@@ -486,12 +536,14 @@ void paginaSistema() {
 void paginaDati() {
   String j = "{\"temp\":" + (isnan(temp) ? String("null") : String(temp, 2)) +
              ",\"hum\":" + (isnan(hum) ? String("null") : String(hum, 1)) +
+             ",\"rugiada\":" + (isnan(puntoRugiada(temp, hum)) ? String("null") : String(puntoRugiada(temp, hum), 1)) +
              ",\"pres\":" + (isnan(pres) ? String("null") : String(pres, 1)) +
              ",\"qnh\":" + (isnan(qnh) ? String("null") : String(qnh, 1)) +
              ",\"invii\":" + String(invii) +
              ",\"falliti\":" + String(inviFalliti) +
              ",\"rssi\":" + String(WiFi.RSSI()) +
-             ",\"uptime_s\":" + String(millis() / 1000) + "}";
+             ",\"uptime_s\":" + String(millis() / 1000) +
+             ",\"avvio\":\"" + motivoAvvio() + "\"}";
   server.send(200, "application/json", j);
 }
 
@@ -622,6 +674,18 @@ void otaFine() {
 // ---------------- setup / loop ----------------
 void setup() {
   Serial.begin(115200);
+  // era un riavvio fatto dal controllo software? (il segno vale solo se il motivo di reset e' "software")
+  avvioPerBlocco = (esp_reset_reason() == ESP_RST_SW) && ((motivoRtc & 0xFFFF0000UL) == MOTIVO_MAGIC);
+  motivoRtc = 0;
+  ultimoGiroLoop = millis();
+  ultimoInvioRiuscito = millis();
+  {
+    esp_timer_create_args_t a = {};
+    a.callback = controlloBlocco;
+    a.name = "blocco";
+    esp_timer_handle_t h;
+    if (esp_timer_create(&a, &h) == ESP_OK) esp_timer_start_periodic(h, 10000000ULL);   // ogni 10 s
+  }
   prefs.begin("meteo", false);
   ssidNum = prefs.getUChar("ssid", SSID_PREDEFINITO);
   if (ssidNum > 15) ssidNum = SSID_PREDEFINITO;
@@ -644,6 +708,7 @@ void setup() {
   bme.setGasHeater(0, 0);   // niente riscaldatore del gas: non serve e scalda il sensore
 
   WiFi.mode(WIFI_STA);
+  WiFi.setSleep(false);   // niente risparmio energetico del WiFi: risponde meglio e perde meno pacchetti
   WiFi.setHostname(NOME_RETE);
   WiFi.setAutoReconnect(true);
   WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
@@ -673,8 +738,16 @@ void loop() {
   server.handleClient();
   if (otaAvviato) ArduinoOTA.handle();
   unsigned long now = millis();
+  ultimoGiroLoop = now;
 
   if (riavvioQuando && now >= riavvioQuando) ESP.restart();
+
+  // nessun invio riuscito all'iGate da troppo tempo, anche se il WiFi sembra collegato
+  // (al massimo 3 riavvii di fila per questo motivo: se l'iGate e' spento non si riavvia all'infinito)
+  if (now - ultimoInvioRiuscito > SENZA_INVII_MAX && prefs.getUChar("rbInvii", 0) < 3) {
+    prefs.putUChar("rbInvii", prefs.getUChar("rbInvii", 0) + 1);
+    riavvia("nessun invio riuscito all'iGate da 30 minuti");
+  }
 
   // cambi di stato del WiFi: alla riconnessione conta il distacco
   bool wifiOra = WiFi.status() == WL_CONNECTED;
@@ -682,6 +755,13 @@ void loop() {
   if (!wifiPrima && wifiOra && distaccoDa > 0) {
     riconnessioni++;
     ultimoDistaccoS = (now - distaccoDa) / 1000;
+    // WiFi instabile: RICONN_MAX riconnessioni in 10 minuti -> riavvio (non nei primi 20 minuti dall'avvio)
+    riconnTempi[riconnIdx % RICONN_MAX] = now;
+    riconnIdx++;
+    if (riconnIdx >= RICONN_MAX && now > GUARDIA_AVVIO_MS &&
+        now - riconnTempi[riconnIdx % RICONN_MAX] <= RICONN_FINESTRA_MS) {
+      riavvia("WiFi instabile: 8 riconnessioni in 10 minuti");
+    }
   }
   wifiPrima = wifiOra;
 

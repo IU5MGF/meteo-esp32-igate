@@ -129,10 +129,10 @@ Si aprono scrivendo l'indirizzo IP dell'ESP32 nel browser.
 
 | Pagina | Cosa mostra |
 |--------|-------------|
-| Meteo | temperatura, umidita, pressione (misurata e al livello del mare) |
+| Meteo | temperatura, umidita, **punto di rugiada**, pressione (misurata e al livello del mare) |
 | Invio APRS | ultimo pacchetto, esito, prossimo invio, pulsante "Invia adesso" |
 | Rete | Wi-Fi, segnale, iGate, riconnessioni |
-| Sistema | versione, tempo acceso, riavvii automatici, aggiornamento |
+| Sistema | versione, tempo acceso, motivo dell'ultimo avvio, riavvii automatici, ultimo invio riuscito, aggiornamento |
 | Impostazioni | SSID, percorso, quota, Telegram (con nome utente e password) |
 
 La pagina **Impostazioni** serve anche a **regolare la quota**: se la pressione al livello
@@ -170,13 +170,47 @@ Dopo la prima volta non serve piu il cavo, se la scheda e accesa e in rete.
 | La scheda si riavvia da sola ogni tanto | E una protezione: se il sensore o il Wi-Fi si bloccano a lungo, si riavvia. In "Sistema" vedi quanti riavvii e il motivo. Un alimentatore debole fa peggiorare le cose. |
 
 
+## Punto di rugiada
+
+La stazione calcola anche il **punto di rugiada** (la temperatura a cui l'aria diventa satura e
+si forma nebbia o brina), partendo da temperatura e umidita. Lo trovi nella pagina Meteo, nei dati
+`/dati` e nel messaggio Telegram. Quando e a meno di 2 gradi dalla temperatura, compare l'avviso
+"possibile nebbia" (e "brina" se la temperatura e sotto i 3 gradi).
+
+Nota: nei pacchetti APRS il punto di rugiada non viene inviato. Il grafico "Dew point" su aprs.fi
+lo calcola aprs.fi stesso con la stessa formula.
+
+
+## Se la stazione si blocca: riavvio automatico
+
+Se la scheda sta in un posto scomodo (un palo, un tetto), deve ripartire da sola. Dalla versione 1.7
+si riavvia da sola in questi casi:
+
+| Situazione | Cosa succede |
+|------------|--------------|
+| Il programma si pianta (non gira piu per 2 minuti) | un controllo separato riavvia la scheda |
+| Nessun invio riuscito all'iGate per 30 minuti, anche se il Wi-Fi sembra collegato | riavvio (al massimo 3 volte di fila: se l'iGate e spento non si riavvia all'infinito) |
+| 8 riconnessioni Wi-Fi in 10 minuti (collegamento instabile) | riavvio (non nei primi 20 minuti dopo l'avvio) |
+| Nessun Wi-Fi per 15 minuti, sensore bloccato | riavvio |
+
+Nella pagina **Sistema** vedi il **motivo dell'ultimo avvio** (accensione, calo di tensione, errore
+del programma, blocco rilevato dal controllo software) e quanto tempo fa e riuscito l'ultimo invio.
+Lo stesso motivo e nei dati `/dati` (`"avvio"`).
+
+Questo non risolve un'alimentazione che manca o un contatto che salta: se la scheda resta senza
+tensione non puo riavviarsi. Controlla anche i cavi, i morsetti e il convertitore di tensione.
+
+Il risparmio energetico del Wi-Fi e spento: la scheda risponde meglio e perde meno pacchetti, ma
+consuma qualche decina di milliampere in piu.
+
+
 ## Cose da sapere
 
 - Ogni stazione deve avere il **proprio nominativo**, con un SSID che non usi gia altrove
   (per esempio -13). Non usare il nominativo di un altro.
 
 - Se hai **piu stazioni** nella stessa rete, dai a ognuna un `NOME_RETE` diverso in `segreti.h`.
-- Con Telegram attivo il programma occupa circa il 95% della memoria disponibile per
+- Con Telegram attivo il programma occupa circa il 96% della memoria disponibile per
   l'aggiornamento senza cavo. Non cambiare lo schema delle partizioni e non aggiungere
   molto altro codice.
 
