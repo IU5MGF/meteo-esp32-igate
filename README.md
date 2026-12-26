@@ -47,6 +47,13 @@ nuovo ogni minuto: controlla i 4 fili.
 **Cambiare sensore:** spegni, sostituisci il modulo, riaccendi. Se vuoi forzare il modello o
 l'indirizzo, c'e la sezione **Sensore** nella pagina Impostazioni (senza ricompilare).
 
+**Tarare la temperatura (dalla versione 2.1):** i sensori economici possono leggere qualche decimo di
+grado di troppo o di meno. Nella sezione **Sensore** di Impostazioni vedi la temperatura letta dal sensore
+e quella corretta. Metti il sensore accanto a un buon termometro (per esempio a mercurio), aspetta qualche
+minuto, poi scrivi come correzione *temperatura del termometro meno temperatura letta dal sensore*
+(esempio: il termometro segna 19,8 e il sensore 20,2, scrivi -0,4). La correzione resta salvata anche
+dopo il riavvio e vale per display, pagina web, invio APRS e Telegram. L'umidita non viene corretta.
+
 
 ## Prima di cominciare: impostare l'iGate
 

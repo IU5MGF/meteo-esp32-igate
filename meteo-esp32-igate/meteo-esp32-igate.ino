@@ -138,7 +138,7 @@
 #ifndef INVIO_IGATE_PREDEFINITO
 #define INVIO_IGATE_PREDEFINITO true         // false = il pacchetto viene preparato ma non inviato all'iGate
 #endif
-#define VERSIONE       "2.0"
+#define VERSIONE       "2.1"
 
 const unsigned long LETTURA_MS          = 10000UL;    // lettura sensore
 const unsigned long RICERCA_SENSORE_MS  = 60000UL;    // se non c'e' nessun sensore, riprova a cercarlo ogni minuto
@@ -167,6 +167,8 @@ DNSServer dns;         // portale di configurazione: tutti i nomi puntano alla s
 Preferences prefs;
 
 float temp = NAN, hum = NAN, pres = NAN, qnh = NAN;
+float tempGrezza = NAN;          // temperatura letta dal sensore, senza correzione
+float tempOffset = 0;            // correzione in gradi, da sommare alla temperatura (v2.1)
 unsigned long ultimaLettura = 0, ultimoInvio = 0, ultimoCambio = 0, wifiGiuDa = 0;
 unsigned long ultimaLetturaOk = 0;
 float tempPrec = NAN, humPrec = NAN, presPrec = NAN;
@@ -350,7 +352,8 @@ bool leggiSensore() {
   }
   if (isnan(t) || isnan(p) || p < 300 || p > 1100) return false;
   if (sensore != S_BMP280 && (isnan(u) || u < 0 || u > 100)) return false;
-  temp = t;
+  tempGrezza = t;
+  temp = t + tempOffset;
   hum = u;
   pres = p;
   return true;
@@ -956,7 +959,18 @@ void paginaImpostazioni() {
   c += F("</select><p>Trovato adesso: <b>");
   c += sensore == S_NESSUNO ? String("<span class='no'>nessun sensore</span>")
                             : String(nomeSensore(sensore)) + " a 0x" + String(indirizzoSensore, HEX);
-  c += F("</b></p></div>");
+  c += F("</b></p>"
+         "<h3>Correzione della temperatura</h3>"
+         "<p class='pi'>Per tarare il sensore: mettilo accanto a un buon termometro (per esempio a mercurio), "
+         "aspetta qualche minuto che si stabilizzi, poi scrivi qui sotto "
+         "<b>temperatura del termometro &minus; temperatura letta dal sensore</b>. "
+         "Esempio: il termometro segna 19,8 e il sensore legge 20,2: scrivi -0,4. "
+         "L'umidit&agrave; non viene corretta.</p>");
+  c += "<p>Letta dal sensore: <b>" + (isnan(tempGrezza) ? String("--") : String(tempGrezza, 1) + " &deg;C") + "</b><br>"
+       "Dopo la correzione: <b>" + (isnan(temp) ? String("--") : String(temp, 1) + " &deg;C") + "</b></p>";
+  c += "<label class='l'>Correzione in &deg;C (da -10 a +10)</label>"
+       "<input type='number' name='toff' min='-10' max='10' step='0.1' value=\"" + String(tempOffset, 1) + "\">";
+  c += F("</div>");
 
   // ----- Telegram
   c += F("<div class='ri'><h2>Telegram (facoltativo)</h2>"
@@ -1013,6 +1027,10 @@ void salvaImpostazioni() {
   int nuovaQuota = server.arg("quota").toInt();   // metri interi
   int nuovoSens = server.arg("sens").toInt();
   int nuovoAddr = server.arg("addr").toInt();
+  String testoOff = server.arg("toff");
+  testoOff.trim();
+  testoOff.replace(',', '.');   // chi scrive con la virgola
+  float nuovoOff = testoOff.toFloat();
   String nuovoIp = server.arg("iip");
   nuovoIp.trim();
   String nuovoNomIgate = server.arg("inom");
@@ -1031,6 +1049,8 @@ void salvaImpostazioni() {
   if (server.arg("quota").length() == 0 || nuovaQuota < 0 || nuovaQuota > 3000) return erroreImp("La quota deve essere tra 0 e 3000 metri.");
   if (!aprsPercorsoValido(nuovoVia.c_str())) return erroreImp("Il percorso del pacchetto non e' valido.");
   if (nuovoSens < 0 || nuovoSens > 3 || (nuovoAddr != 0 && nuovoAddr != 0x76 && nuovoAddr != 0x77)) return erroreImp("Sensore o indirizzo non validi.");
+  if (testoOff.length() && (testoOff.length() > 6 || strspn(testoOff.c_str(), "0123456789.-+") != testoOff.length() || nuovoOff < -10 || nuovoOff > 10))
+    return erroreImp("La correzione della temperatura deve essere un numero tra -10 e +10 (esempio -0,4).");
   if (nuovoIp.length() && !ipValido(nuovoIp)) return erroreImp("L'indirizzo IP dell'iGate non e' valido (esempio 192.168.1.10).");
   if (nuovoNomIgate.length() && !aprsNominativoValido(nuovoNomIgate.c_str())) return erroreImp("Il nominativo dell'iGate non e' valido (esempio IU5XYZ-10).");
   double nuovaLat = latitudine, nuovaLon = longitudine;
@@ -1083,6 +1103,9 @@ void salvaImpostazioni() {
   indirizzoScelto = nuovoAddr;
   prefs.putUChar("sens", sensoreScelto);
   prefs.putUChar("addr", indirizzoScelto);
+  tempOffset = testoOff.length() ? nuovoOff : 0;
+  prefs.putFloat("toff", tempOffset);
+  if (!isnan(tempGrezza)) temp = tempGrezza + tempOffset;   // vale subito, senza aspettare la lettura
   invioIgateAttivo = server.hasArg("igate");
   prefs.putBool("igate", invioIgateAttivo);
   if (sensoreCambiato) {
@@ -1219,6 +1242,8 @@ void setup() {
   if (sensoreScelto > 3) sensoreScelto = 0;
   indirizzoScelto = prefs.getUChar("addr", 0);
   if (indirizzoScelto != 0x76 && indirizzoScelto != 0x77) indirizzoScelto = 0;
+  tempOffset = prefs.getFloat("toff", 0);
+  if (!(tempOffset >= -10 && tempOffset <= 10)) tempOffset = 0;
   Wire.begin(SDA_PIN, SCL_PIN);
   // niente riavvio se il sensore manca: la pagina web resta raggiungibile e lo cerca di nuovo ogni minuto
   avviaSensore();
