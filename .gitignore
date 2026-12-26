@@ -1,0 +1,6 @@
+# Password, posizione e token: mai su GitHub
+segreti.h
+# Copie di sicurezza e file di compilazione
+*.bak*
+.pio/
+build/

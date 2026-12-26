@@ -1,0 +1,58 @@
+// =====================================================================
+//   segreti.h - FACOLTATIVO
+//
+//   NON SERVE per usare la stazione: nominativo, posizione, Wi-Fi, iGate e
+//   password si scrivono dal telefono o dal PC, nella pagina che la scheda
+//   mostra alla prima accensione (rete Wi-Fi "Meteo-Setup-XXXX").
+//
+//   Questo file serve solo a chi COMPILA il programma e vuole dei valori
+//   di partenza gia scritti (per esempio per preparare tante schede uguali).
+//   Per usarlo: copialo e chiamalo  segreti.h  (stessa cartella dello sketch),
+//   togli le due barre // davanti alle righe che vuoi usare e scrivi i tuoi dati.
+//
+//   Quello che si salva dalla pagina web vince sempre su questo file.
+//   segreti.h puo contenere password: NON va condiviso.
+// =====================================================================
+
+// ---- Stazione ----
+// #define CHIAMATA          "IU5XYZ"        // nominativo, senza il trattino
+// #define SSID_PREDEFINITO  13              // numero dopo il trattino (0-15)
+// #define LATITUDINE        43.7695604      // gradi con il PUNTO, sud con il meno
+// #define LONGITUDINE       11.2558136      // gradi con il PUNTO, ovest con il meno
+// #define QUOTA_M           100             // metri sul livello del mare
+
+// ---- Wi-Fi (rete a 2,4 GHz) ----
+// #define WIFI_SSID         "nome-della-tua-rete"
+// #define WIFI_PASSWORD     "password-del-wifi"
+
+// ---- iGate (firmware CA2RXU: Services > TNC > "Enable TNC server" e "Enable APRS Bridge") ----
+// #define IGATE_IP          "192.168.1.10"
+// #define IGATE_NOMINATIVO  "IU5XYZ-10"
+// #define IGATE_PORTA       8001
+// #define INVIO_IGATE_PREDEFINITO  true     // false = il pacchetto si prepara ma non parte
+
+// ---- Password per aggiornare il programma (utente: admin) ----
+// #define WEB_PASSWORD      "scegli-una-password"
+// #define WEB_UTENTE        "admin"
+
+// ---- Telegram (token con @BotFather, chat id con @userinfobot) ----
+// #define TG_TOKEN       "123456789:token-del-tuo-bot"
+// #define TG_CHAT_ID     "123456789"
+
+// ---- Altre impostazioni (di solito vanno bene cosi) ----
+// Pagina Impostazioni con nome utente e password (di default e aperta a chi sta nella rete)
+// #define IMPOSTAZIONI_CON_PASSWORD
+
+// Percorso dei pacchetti: "WIDE1-1", "WIDE2-1", "WIDE1-1,WIDE2-1" oppure "" (nessuno)
+// #define PERCORSO_PREDEFINITO  "WIDE1-1"
+
+// Nome dell'ESP32 in rete e nell'IDE (niente spazi). Con piu stazioni: uno diverso per ognuna
+// #define NOME_RETE             "meteo-esp32-igate"
+
+// Testo dopo i dati meteo nel pacchetto APRS (inizia con uno spazio).
+// Se non lo scrivi: " Meteo ESP32 " + nome del sensore trovato
+// #define COMMENTO              " Meteo ESP32"
+
+// Pin I2C del sensore (ESP32 DevKit: SDA 21, SCL 22)
+// #define SDA_PIN               21
+// #define SCL_PIN               22
